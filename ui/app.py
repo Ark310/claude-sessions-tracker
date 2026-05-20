@@ -6,7 +6,7 @@ from core.parser import load_all_sessions
 from ui.sessions_tab import SessionsTab
 from ui.dashboard_tab import DashboardTab
 
-_POLL_MS = 2000
+_POLL_MS = 60_000
 
 
 class App(ctk.CTk):
@@ -20,15 +20,22 @@ class App(ctk.CTk):
         ctk.set_default_color_theme("blue")
         self.title("Claude Session Tracker")
         self.geometry("1280x800")
-        self.minsize(1000, 600)
+        self.minsize(800, 600)
 
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._poll_id = self.after(_POLL_MS, self._poll)
 
     def _build_ui(self):
+        toolbar = ctk.CTkFrame(self, fg_color="transparent")
+        toolbar.pack(fill="x", padx=8, pady=(6, 0))
+        ctk.CTkButton(
+            toolbar, text="⟳ Refresh Now", width=120, height=28,
+            command=self._manual_refresh,
+        ).pack(side="right")
+
         self._tabs = ctk.CTkTabview(self)
-        self._tabs.pack(fill="both", expand=True, padx=8, pady=8)
+        self._tabs.pack(fill="both", expand=True, padx=8, pady=(4, 8))
         self._tabs.add("Sessions")
         self._tabs.add("Dashboard")
 
@@ -45,6 +52,11 @@ class App(ctk.CTk):
     def _go_to_session(self, session_id: str):
         self._tabs.set("Sessions")
         self._sessions_tab.filter_to(session_id)
+
+    def _manual_refresh(self):
+        if self._poll_id is not None:
+            self.after_cancel(self._poll_id)
+        self._poll()
 
     def _poll(self):
         if not self.winfo_exists():
