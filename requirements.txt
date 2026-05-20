@@ -1,0 +1,6 @@
+customtkinter==5.2.2
+matplotlib==3.8.4
+watchdog==4.0.1
+psutil==5.9.8
+pyinstaller==6.6.0
+pytest==8.1.1
