@@ -15,6 +15,8 @@ def build():
         "--hidden-import", "customtkinter",
         "--hidden-import", "matplotlib.backends.backend_tkagg",
         "--hidden-import", "PIL._tkinter_finder",
+        "--hidden-import", "watchdog.observers.winapi",
+        "--hidden-import", "psutil._pswindows",
         "--collect-all", "customtkinter",
         "--collect-all", "numpy",
         str(ROOT / "main.py"),

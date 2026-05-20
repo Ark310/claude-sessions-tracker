@@ -60,7 +60,9 @@ class SessionStore:
             )
         with self._lock:
             if session_id in self._sessions:
-                self._sessions[session_id].custom_name = name
+                self._sessions[session_id] = dataclasses.replace(
+                    self._sessions[session_id], custom_name=name
+                )
 
     def remove_session(self, session_id: str):
         with sqlite3.connect(self._db_path) as conn:

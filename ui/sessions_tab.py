@@ -35,9 +35,23 @@ def _kill_pid(pid: int):
 
 
 def _delete_jsonl(session_id: str):
+    import json as _json
+    # Delete JSONL conversation file
     path = find_jsonl_for_session(session_id)
     if path and path.exists():
         path.unlink()
+    # Delete the PID-named session stub from ~/.claude/sessions/ to prevent it reappearing
+    from core.parser import CLAUDE_DIR
+    sessions_dir = CLAUDE_DIR / "sessions"
+    if sessions_dir.exists():
+        for f in sessions_dir.glob("*.json"):
+            try:
+                data = _json.loads(f.read_text(encoding="utf-8"))
+                if data.get("sessionId") == session_id:
+                    f.unlink()
+                    break
+            except Exception:
+                continue
 
 
 class SessionsTab(ctk.CTkFrame):
@@ -86,6 +100,9 @@ class SessionsTab(ctk.CTkFrame):
         self._scroll = ctk.CTkScrollableFrame(self, fg_color="transparent")
         self._scroll.pack(fill="both", expand=True, padx=8, pady=4)
         self.refresh()
+
+    def filter_to(self, session_id: str) -> None:
+        self._search_var.set(session_id[:8])
 
     def _on_filter(self):
         self._filter_text = self._search_var.get().lower()

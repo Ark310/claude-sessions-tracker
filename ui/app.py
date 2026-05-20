@@ -14,6 +14,7 @@ class App(ctk.CTk):
         super().__init__()
         self._store = store
         self._watcher = watcher
+        self._poll_id: str | None = None
 
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
@@ -23,7 +24,7 @@ class App(ctk.CTk):
 
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
-        self.after(_POLL_MS, self._poll)
+        self._poll_id = self.after(_POLL_MS, self._poll)
 
     def _build_ui(self):
         self._tabs = ctk.CTkTabview(self)
@@ -43,9 +44,11 @@ class App(ctk.CTk):
 
     def _go_to_session(self, session_id: str):
         self._tabs.set("Sessions")
-        self._sessions_tab._search_var.set(session_id[:8])
+        self._sessions_tab.filter_to(session_id)
 
     def _poll(self):
+        if not self.winfo_exists():
+            return
         self._watcher.drain()
         sessions = load_all_sessions()
         self._store.update_sessions(sessions)
@@ -54,8 +57,10 @@ class App(ctk.CTk):
             self._sessions_tab.refresh()
         else:
             self._dashboard_tab.refresh()
-        self.after(_POLL_MS, self._poll)
+        self._poll_id = self.after(_POLL_MS, self._poll)
 
     def _on_close(self):
+        if self._poll_id is not None:
+            self.after_cancel(self._poll_id)
         self._watcher.stop()
         self.destroy()
