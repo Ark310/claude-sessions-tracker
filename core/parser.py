@@ -29,6 +29,43 @@ def parse_session_file(path: Path) -> Optional[Session]:
         return None
 
 
+def extract_agent_info(jsonl_path: Path) -> tuple[Optional[str], Optional[str]]:
+    parent_session_id: Optional[str] = None
+    auto_name: Optional[str] = None
+    try:
+        with open(jsonl_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                    if parent_session_id is None:
+                        sid = obj.get("sessionId")
+                        if sid:
+                            parent_session_id = sid
+                    if auto_name is None and obj.get("type") == "user":
+                        content = obj.get("message", {}).get("content", "")
+                        if isinstance(content, str) and content.strip():
+                            first_line = content.strip().split("\n")[0]
+                            auto_name = first_line[:60].strip(" #*`")
+                        elif isinstance(content, list):
+                            for block in content:
+                                if isinstance(block, dict) and block.get("type") == "text":
+                                    text = block.get("text", "")
+                                    if text.strip():
+                                        first_line = text.strip().split("\n")[0]
+                                        auto_name = first_line[:60].strip(" #*`")
+                                        break
+                    if parent_session_id is not None and auto_name is not None:
+                        break
+                except json.JSONDecodeError:
+                    continue
+    except OSError:
+        pass
+    return parent_session_id, auto_name
+
+
 def parse_token_usage(jsonl_path: Path) -> tuple[TokenUsage, int]:
     usage = TokenUsage()
     message_count = 0
@@ -172,6 +209,10 @@ def load_all_sessions(
                 started_at = first_ts or datetime.fromtimestamp(stat.st_ctime, tz=timezone.utc)
                 updated_at = last_ts or datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
                 cwd = cwd_map.get(session_id, str(project_dir.name))
+                parent_session_id: Optional[str] = None
+                auto_name: Optional[str] = None
+                if session_id.startswith("agent-"):
+                    parent_session_id, auto_name = extract_agent_info(jsonl_file)
                 session = Session(
                     session_id=session_id,
                     pid=None,
@@ -182,6 +223,8 @@ def load_all_sessions(
                     usage=usage,
                     updated_at=updated_at,
                     message_count=msg_count,
+                    parent_session_id=parent_session_id,
+                    auto_name=auto_name,
                 )
                 sessions.append(session)
                 seen_ids.add(session_id)

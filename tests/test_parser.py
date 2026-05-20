@@ -93,3 +93,43 @@ def test_load_cwd_map_from_history(tmp_path):
     result = load_cwd_map_from_history(f)
     assert result["abc-123"] == "C:\\Users\\test"
     assert result["xyz-456"] == "C:\\Users\\work"
+
+
+def test_extract_agent_info(tmp_path):
+    import json
+    jsonl = tmp_path / "agent-abc123.jsonl"
+    messages = [
+        {
+            "type": "user",
+            "sessionId": "parent-uuid-1234",
+            "message": {
+                "role": "user",
+                "content": "Implement Task 1: Set up project\n\nMore details here..."
+            }
+        },
+        {
+            "type": "assistant",
+            "sessionId": "parent-uuid-1234",
+            "message": {
+                "role": "assistant",
+                "usage": {
+                    "input_tokens": 10,
+                    "output_tokens": 5,
+                    "cache_read_input_tokens": 0,
+                    "cache_creation_input_tokens": 0
+                }
+            }
+        }
+    ]
+    jsonl.write_text("\n".join(json.dumps(m) for m in messages) + "\n", encoding="utf-8")
+    from core.parser import extract_agent_info
+    parent_sid, auto_name = extract_agent_info(jsonl)
+    assert parent_sid == "parent-uuid-1234"
+    assert auto_name == "Implement Task 1: Set up project"
+
+
+def test_extract_agent_info_missing_file(tmp_path):
+    from core.parser import extract_agent_info
+    parent_sid, auto_name = extract_agent_info(tmp_path / "nonexistent.jsonl")
+    assert parent_sid is None
+    assert auto_name is None
