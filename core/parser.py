@@ -50,7 +50,7 @@ def parse_token_usage(jsonl_path: Path) -> tuple[TokenUsage, int]:
                             message_count += 1
                 except json.JSONDecodeError:
                     continue
-    except (OSError, IOError):
+    except OSError:
         pass
     return usage, message_count
 
@@ -76,7 +76,7 @@ def extract_session_timestamps(
                         last_ts = ts
                 except (json.JSONDecodeError, ValueError):
                     continue
-    except (OSError, IOError):
+    except OSError:
         pass
     return first_ts, last_ts
 
@@ -100,9 +100,22 @@ def load_cwd_map_from_history(history_path: Optional[Path] = None) -> dict[str, 
                         cwd_map[sid] = project
                 except json.JSONDecodeError:
                     continue
-    except (OSError, IOError):
+    except OSError:
         pass
     return cwd_map
+
+
+def _build_jsonl_index(projects_dir: Path) -> dict[str, Path]:
+    """Maps session_id → JSONL path for all sessions in projects_dir."""
+    index: dict[str, Path] = {}
+    if not projects_dir.exists():
+        return index
+    for project_dir in projects_dir.iterdir():
+        if not project_dir.is_dir():
+            continue
+        for jsonl_file in project_dir.glob("*.jsonl"):
+            index[jsonl_file.stem] = jsonl_file
+    return index
 
 
 def find_jsonl_for_session(
@@ -120,19 +133,24 @@ def find_jsonl_for_session(
     return None
 
 
-def load_all_sessions() -> list[Session]:
+def load_all_sessions(
+    sessions_dir: Optional[Path] = None,
+    projects_dir: Optional[Path] = None,
+    history_path: Optional[Path] = None,
+) -> list[Session]:
     sessions: list[Session] = []
     seen_ids: set[str] = set()
-    sessions_dir = CLAUDE_DIR / "sessions"
-    projects_dir = CLAUDE_DIR / "projects"
-    cwd_map = load_cwd_map_from_history()
+    sessions_dir = sessions_dir or (CLAUDE_DIR / "sessions")
+    projects_dir = projects_dir or (CLAUDE_DIR / "projects")
+    cwd_map = load_cwd_map_from_history(history_path)
+    index = _build_jsonl_index(projects_dir)
 
     if sessions_dir.exists():
         for path in sessions_dir.glob("*.json"):
             session = parse_session_file(path)
             if session is None or session.session_id in seen_ids:
                 continue
-            jsonl_path = find_jsonl_for_session(session.session_id)
+            jsonl_path = index.get(session.session_id)
             if jsonl_path:
                 usage, msg_count = parse_token_usage(jsonl_path)
                 session.usage = usage
