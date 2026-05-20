@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+BUILD_TMP = Path("C:/BuildTemp/claude-tracker")
 
 
 def backup_existing():
@@ -23,11 +24,15 @@ def backup_existing():
 
 def build():
     backup_existing()
+    BUILD_TMP.mkdir(parents=True, exist_ok=True)
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--onefile",
-        "--windowed",
+        "--console",
         "--name", "claude-tracker",
+        "--distpath", str(BUILD_TMP / "dist"),
+        "--workpath", str(BUILD_TMP / "build"),
+        "--specpath", str(BUILD_TMP),
         "--hidden-import", "customtkinter",
         "--hidden-import", "matplotlib.backends.backend_tkagg",
         "--hidden-import", "PIL._tkinter_finder",
@@ -38,7 +43,13 @@ def build():
         str(ROOT / "main.py"),
     ]
     subprocess.run(cmd, check=True, cwd=ROOT)
-    print("\nBuild complete -> dist/claude-tracker.exe")
+
+    built_exe = BUILD_TMP / "dist" / "claude-tracker.exe"
+    dest_dir = ROOT / "dist"
+    dest_dir.mkdir(exist_ok=True)
+    dest = dest_dir / "claude-tracker.exe"
+    shutil.copy2(str(built_exe), str(dest))
+    print(f"\nBuild complete -> dist/claude-tracker.exe ({dest.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
