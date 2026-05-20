@@ -48,14 +48,14 @@ def extract_agent_info(jsonl_path: Path) -> tuple[Optional[str], Optional[str]]:
                         content = obj.get("message", {}).get("content", "")
                         if isinstance(content, str) and content.strip():
                             first_line = content.strip().split("\n")[0]
-                            auto_name = first_line[:60].strip(" #*`")
+                            auto_name = first_line[:60].strip(" #*`")  # strip markdown/code-fence decoration
                         elif isinstance(content, list):
                             for block in content:
                                 if isinstance(block, dict) and block.get("type") == "text":
                                     text = block.get("text", "")
                                     if text.strip():
                                         first_line = text.strip().split("\n")[0]
-                                        auto_name = first_line[:60].strip(" #*`")
+                                        auto_name = first_line[:60].strip(" #*`")  # strip markdown/code-fence decoration
                                         break
                     if parent_session_id is not None and auto_name is not None:
                         break

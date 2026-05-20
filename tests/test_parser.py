@@ -7,6 +7,7 @@ from core.parser import (
     parse_token_usage,
     extract_session_timestamps,
     load_cwd_map_from_history,
+    extract_agent_info,
 )
 
 
@@ -96,7 +97,6 @@ def test_load_cwd_map_from_history(tmp_path):
 
 
 def test_extract_agent_info(tmp_path):
-    import json
     jsonl = tmp_path / "agent-abc123.jsonl"
     messages = [
         {
@@ -122,14 +122,24 @@ def test_extract_agent_info(tmp_path):
         }
     ]
     jsonl.write_text("\n".join(json.dumps(m) for m in messages) + "\n", encoding="utf-8")
-    from core.parser import extract_agent_info
     parent_sid, auto_name = extract_agent_info(jsonl)
     assert parent_sid == "parent-uuid-1234"
     assert auto_name == "Implement Task 1: Set up project"
 
 
 def test_extract_agent_info_missing_file(tmp_path):
-    from core.parser import extract_agent_info
     parent_sid, auto_name = extract_agent_info(tmp_path / "nonexistent.jsonl")
     assert parent_sid is None
     assert auto_name is None
+
+
+def test_extract_agent_info_list_content(tmp_path):
+    jsonl = tmp_path / "agent-xyz.jsonl"
+    jsonl.write_text(
+        '{"type":"user","sessionId":"parent-uuid-5678","message":{"role":"user",'
+        '"content":[{"type":"text","text":"Review spec compliance\\nDetails follow..."}]}}\n',
+        encoding="utf-8",
+    )
+    parent_sid, auto_name = extract_agent_info(jsonl)
+    assert parent_sid == "parent-uuid-5678"
+    assert auto_name == "Review spec compliance"
