@@ -48,6 +48,7 @@ class Session:
 
     @property
     def is_subagent(self) -> bool:
+        # Claude Code names subagent JSONL files "agent-<hash>.jsonl"; session_id is the file stem
         return self.session_id.startswith("agent-")
 
     @property

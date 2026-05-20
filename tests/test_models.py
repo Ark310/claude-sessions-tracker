@@ -98,3 +98,13 @@ def test_session_custom_name_overrides_auto_name():
         auto_name="Auto Name",
     )
     assert s.display_name == "My Custom Name"
+
+
+def test_session_parent_session_id_stored():
+    s = Session(
+        session_id="agent-abc123",
+        pid=None, cwd="", started_at=datetime.now(timezone.utc),
+        status="ended", custom_name=None,
+        parent_session_id="parent-uuid-1234",
+    )
+    assert s.parent_session_id == "parent-uuid-1234"
