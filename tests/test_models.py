@@ -108,3 +108,28 @@ def test_session_parent_session_id_stored():
         parent_session_id="parent-uuid-1234",
     )
     assert s.parent_session_id == "parent-uuid-1234"
+
+
+def test_session_model_field_stored():
+    s = Session(
+        session_id="abc-123",
+        pid=None,
+        cwd="/home/user",
+        started_at=datetime(2026, 5, 20, 10, 0, tzinfo=timezone.utc),
+        status="ended",
+        custom_name=None,
+        model="claude-sonnet-4-6",
+    )
+    assert s.model == "claude-sonnet-4-6"
+
+
+def test_session_model_field_defaults_to_none():
+    s = Session(
+        session_id="abc-123",
+        pid=None,
+        cwd="/home/user",
+        started_at=datetime(2026, 5, 20, 10, 0, tzinfo=timezone.utc),
+        status="ended",
+        custom_name=None,
+    )
+    assert s.model is None

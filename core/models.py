@@ -41,6 +41,7 @@ class Session:
     message_count: int = 0
     parent_session_id: Optional[str] = None
     auto_name: Optional[str] = None
+    model: Optional[str] = None
 
     @property
     def display_name(self) -> str:
