@@ -1,4 +1,6 @@
 from __future__ import annotations
+import tkinter as tk
+from tkinter import ttk
 from datetime import datetime
 from typing import Any, Optional
 import customtkinter as ctk
@@ -8,8 +10,9 @@ from core.models import Session
 from core.parser import find_jsonl_for_session
 from ui.widgets.charts import fmt_tokens
 
-_HEADERS   = ["",   "Name",  "Session ID",  "Project Directory",  "Started",    "Duration", "Input", "Output", "Cache R", "Cache C", "Actions"]
-_COL_WIDTHS = [28,   160,     250,           230,                  110,          80,         70,      70,       70,        70,        80]
+_HEADERS    = ["",   "Type",  "Name",  "Session ID",  "Project Directory",  "Started",    "Duration", "Input", "Output", "Cache R", "Cache C", "Actions"]
+_COL_WIDTHS = [28,   130,     160,     250,           230,                  110,          80,         70,      70,       70,        70,        80]
+_CONTENT_MIN_W = sum(_COL_WIDTHS) + len(_COL_WIDTHS) * 9
 
 
 def fmt_duration(seconds: Optional[float]) -> str:
@@ -36,11 +39,9 @@ def _kill_pid(pid: int):
 
 def _delete_jsonl(session_id: str):
     import json as _json
-    # Delete JSONL conversation file
     path = find_jsonl_for_session(session_id)
     if path and path.exists():
         path.unlink()
-    # Delete the PID-named session stub from ~/.claude/sessions/ to prevent it reappearing
     from core.parser import CLAUDE_DIR
     sessions_dir = CLAUDE_DIR / "sessions"
     if sessions_dir.exists():
@@ -56,6 +57,7 @@ def _delete_jsonl(session_id: str):
 
 class SessionsTab(ctk.CTkFrame):
     _SORT_KEYS: dict[str, Any] = {
+        "Type":              lambda s: (1 if s.is_subagent else 0),
         "Name":              lambda s: s.display_name.lower(),
         "Session ID":        lambda s: s.session_id,
         "Project Directory": lambda s: s.cwd.lower(),
@@ -87,8 +89,43 @@ class SessionsTab(ctk.CTkFrame):
             placeholder_text="name, session ID, or directory…"
         ).pack(side="left")
 
-        hdr = ctk.CTkFrame(self, fg_color="#2b2b2b", corner_radius=6)
-        hdr.pack(fill="x", padx=8, pady=(0, 2))
+        # Canvas + dual scrollbars — header and rows scroll together
+        table_outer = tk.Frame(self, bg="#1a1a1a")
+        table_outer.pack(fill="both", expand=True, padx=8, pady=4)
+        table_outer.grid_rowconfigure(0, weight=1)
+        table_outer.grid_columnconfigure(0, weight=1)
+
+        self._canvas = tk.Canvas(table_outer, bg="#1a1a1a", highlightthickness=0)
+        v_scroll = ttk.Scrollbar(table_outer, orient="vertical", command=self._canvas.yview)
+        h_scroll = ttk.Scrollbar(table_outer, orient="horizontal", command=self._canvas.xview)
+        self._canvas.configure(yscrollcommand=v_scroll.set, xscrollcommand=h_scroll.set)
+
+        self._canvas.grid(row=0, column=0, sticky="nsew")
+        v_scroll.grid(row=0, column=1, sticky="ns")
+        h_scroll.grid(row=1, column=0, sticky="ew")
+
+        # Single content frame inside canvas — header + rows both live here
+        self._content = ctk.CTkFrame(self._canvas, fg_color="transparent")
+        self._canvas_win = self._canvas.create_window((0, 0), window=self._content, anchor="nw")
+
+        self._content.bind(
+            "<Configure>",
+            lambda e: self._canvas.configure(scrollregion=self._canvas.bbox("all")),
+        )
+        self._canvas.bind(
+            "<Configure>",
+            lambda e: self._canvas.itemconfigure(
+                self._canvas_win, width=max(e.width, _CONTENT_MIN_W)
+            ),
+        )
+        self._canvas.bind(
+            "<MouseWheel>",
+            lambda e: self._canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+        )
+
+        # Header row
+        hdr = ctk.CTkFrame(self._content, fg_color="#2b2b2b", corner_radius=6)
+        hdr.pack(fill="x", pady=(0, 2))
         for i, (h, w) in enumerate(zip(_HEADERS, _COL_WIDTHS)):
             lbl = ctk.CTkLabel(hdr, text=h, width=w, anchor="w",
                                font=ctk.CTkFont(size=11, weight="bold"))
@@ -96,10 +133,22 @@ class SessionsTab(ctk.CTkFrame):
             if h not in ("", "Actions"):
                 lbl.configure(cursor="hand2")
                 lbl.bind("<Button-1>", lambda e, col=h: self._on_sort(col))
+        self._bind_scroll(hdr)
 
-        self._scroll = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        self._scroll.pack(fill="both", expand=True, padx=8, pady=4)
+        # Row container inside content frame
+        self._scroll = ctk.CTkFrame(self._content, fg_color="transparent")
+        self._scroll.pack(fill="x")
+
         self.refresh()
+
+    def _bind_scroll(self, widget: tk.Widget):
+        widget.bind(
+            "<MouseWheel>",
+            lambda e: self._canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+            add="+",
+        )
+        for child in widget.winfo_children():
+            self._bind_scroll(child)
 
     def filter_to(self, session_id: str) -> None:
         self._search_var.set(session_id[:8])
@@ -143,43 +192,61 @@ class SessionsTab(ctk.CTkFrame):
         row.pack(fill="x", pady=1)
         self._row_frames.append(row)
 
-        # Status dot
-        ctk.CTkLabel(row, text="🟢" if is_active else "⚫", width=_COL_WIDTHS[0]).grid(row=0, column=0, padx=4, pady=3)
+        # col 0: status dot
+        ctk.CTkLabel(row, text="🟢" if is_active else "⚫", width=_COL_WIDTHS[0]).grid(
+            row=0, column=0, padx=4, pady=3)
 
-        # Name — click to rename
+        # col 1: type
+        if session.is_subagent:
+            parent_short = (session.parent_session_id or "")[:8]
+            type_text = f"Subagent of {parent_short}" if parent_short else "Subagent"
+            type_color = "#6ab0f5"
+        else:
+            type_text = "Top-level"
+            type_color = "#888888"
+        ctk.CTkLabel(row, text=type_text, width=_COL_WIDTHS[1], anchor="w",
+                     font=ctk.CTkFont(size=10), text_color=type_color).grid(
+            row=0, column=1, padx=4, pady=3, sticky="w")
+
+        # col 2: name — click to rename
         name_var = ctk.StringVar(value=session.display_name)
-        name_lbl = ctk.CTkLabel(row, textvariable=name_var, width=_COL_WIDTHS[1], anchor="w", cursor="hand2")
-        name_lbl.grid(row=0, column=1, padx=4, pady=3, sticky="w")
+        name_lbl = ctk.CTkLabel(row, textvariable=name_var, width=_COL_WIDTHS[2], anchor="w", cursor="hand2")
+        name_lbl.grid(row=0, column=2, padx=4, pady=3, sticky="w")
         name_lbl.bind("<Button-1>", lambda e, s=session, v=name_var, lbl=name_lbl, r=row: self._start_rename(s, v, lbl, r))
 
-        # Session ID (truncated)
+        # col 3: session ID (truncated)
         sid = session.session_id
         sid_display = sid[:22] + "…" if len(sid) > 22 else sid
-        ctk.CTkLabel(row, text=sid_display, width=_COL_WIDTHS[2], anchor="w", font=ctk.CTkFont(size=10)).grid(row=0, column=2, padx=4, pady=3, sticky="w")
+        ctk.CTkLabel(row, text=sid_display, width=_COL_WIDTHS[3], anchor="w",
+                     font=ctk.CTkFont(size=10)).grid(row=0, column=3, padx=4, pady=3, sticky="w")
 
-        # Project directory (truncated from left)
+        # col 4: project directory (truncated left)
         cwd = session.cwd
         cwd_display = "…" + cwd[-34:] if len(cwd) > 34 else cwd
-        ctk.CTkLabel(row, text=cwd_display, width=_COL_WIDTHS[3], anchor="w", font=ctk.CTkFont(size=10)).grid(row=0, column=3, padx=4, pady=3, sticky="w")
+        ctk.CTkLabel(row, text=cwd_display, width=_COL_WIDTHS[4], anchor="w",
+                     font=ctk.CTkFont(size=10)).grid(row=0, column=4, padx=4, pady=3, sticky="w")
 
-        # Started
-        ctk.CTkLabel(row, text=_fmt_started(session.started_at), width=_COL_WIDTHS[4], anchor="w", font=ctk.CTkFont(size=10)).grid(row=0, column=4, padx=4, pady=3, sticky="w")
+        # col 5: started
+        ctk.CTkLabel(row, text=_fmt_started(session.started_at), width=_COL_WIDTHS[5], anchor="w",
+                     font=ctk.CTkFont(size=10)).grid(row=0, column=5, padx=4, pady=3, sticky="w")
 
-        # Duration
-        ctk.CTkLabel(row, text=fmt_duration(session.duration_seconds), width=_COL_WIDTHS[5], anchor="w", font=ctk.CTkFont(size=10)).grid(row=0, column=5, padx=4, pady=3, sticky="w")
+        # col 6: duration
+        ctk.CTkLabel(row, text=fmt_duration(session.duration_seconds), width=_COL_WIDTHS[6], anchor="w",
+                     font=ctk.CTkFont(size=10)).grid(row=0, column=6, padx=4, pady=3, sticky="w")
 
-        # Token counts
+        # cols 7–10: token counts
         for col_i, val in enumerate([
             session.usage.input_tokens,
             session.usage.output_tokens,
             session.usage.cache_read_input_tokens,
             session.usage.cache_creation_input_tokens,
-        ], start=6):
-            ctk.CTkLabel(row, text=fmt_tokens(val), width=_COL_WIDTHS[col_i], anchor="e", font=ctk.CTkFont(size=10)).grid(row=0, column=col_i, padx=4, pady=3)
+        ], start=7):
+            ctk.CTkLabel(row, text=fmt_tokens(val), width=_COL_WIDTHS[col_i], anchor="e",
+                         font=ctk.CTkFont(size=10)).grid(row=0, column=col_i, padx=4, pady=3)
 
-        # Actions
-        acts = ctk.CTkFrame(row, fg_color="transparent", width=_COL_WIDTHS[10])
-        acts.grid(row=0, column=10, padx=4, pady=3)
+        # col 11: actions
+        acts = ctk.CTkFrame(row, fg_color="transparent", width=_COL_WIDTHS[11])
+        acts.grid(row=0, column=11, padx=4, pady=3)
         if is_active and session.pid:
             ctk.CTkButton(acts, text="⏹", width=30, height=24,
                           fg_color="#6b1010", hover_color="#8b0000",
@@ -188,10 +255,12 @@ class SessionsTab(ctk.CTkFrame):
                       fg_color="#3b3b3b", hover_color="#555",
                       command=lambda s=session: self._delete(s)).pack(side="left", padx=1)
 
+        self._bind_scroll(row)
+
     def _start_rename(self, session: Session, name_var: ctk.StringVar, label: ctk.CTkLabel, row: ctk.CTkFrame):
         label.grid_remove()
-        entry = ctk.CTkEntry(row, textvariable=name_var, width=_COL_WIDTHS[1])
-        entry.grid(row=0, column=1, padx=4, pady=3, sticky="w")
+        entry = ctk.CTkEntry(row, textvariable=name_var, width=_COL_WIDTHS[2])
+        entry.grid(row=0, column=2, padx=4, pady=3, sticky="w")
         entry.focus_set()
         entry.select_range(0, "end")
 
@@ -233,5 +302,6 @@ class SessionsTab(ctk.CTkFrame):
             dlg.destroy()
             self.refresh()
 
-        ctk.CTkButton(btn_row, text="Delete", fg_color="#8b0000", hover_color="#a00000", command=confirm).pack(side="left", padx=8)
+        ctk.CTkButton(btn_row, text="Delete", fg_color="#8b0000", hover_color="#a00000",
+                      command=confirm).pack(side="left", padx=8)
         ctk.CTkButton(btn_row, text="Cancel", command=dlg.destroy).pack(side="left", padx=8)
