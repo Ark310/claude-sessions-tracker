@@ -45,6 +45,9 @@ def build():
     subprocess.run(cmd, check=True, cwd=ROOT)
 
     built_exe = BUILD_TMP / "dist" / "claude-tracker.exe"
+    if not built_exe.exists():
+        raise FileNotFoundError(f"PyInstaller did not produce expected output: {built_exe}")
+
     dest_dir = ROOT / "dist"
     dest_dir.mkdir(exist_ok=True)
     dest = dest_dir / "claude-tracker.exe"
