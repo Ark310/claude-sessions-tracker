@@ -64,11 +64,8 @@ class App(ctk.CTk):
         self._watcher.drain()
         sessions = load_all_sessions()
         self._store.update_sessions(sessions)
-        current = self._tabs.get()
-        if current == "Sessions":
-            self._sessions_tab.refresh()
-        else:
-            self._dashboard_tab.refresh()
+        self._sessions_tab.refresh()
+        self._dashboard_tab.refresh()
         self._poll_id = self.after(_POLL_MS, self._poll)
 
     def _on_close(self):
