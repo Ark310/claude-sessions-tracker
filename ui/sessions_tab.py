@@ -228,7 +228,7 @@ class SessionsTab(ctk.CTkFrame):
             return v
 
         # col 0: status dot
-        ctk.CTkLabel(row, textvariable=_sv("dot", "🟢" if is_active else "⚫"),
+        ctk.CTkLabel(row, text="🟢" if is_active else "⚫",
                      width=_COL_WIDTHS[0]).grid(row=0, column=0, padx=4, pady=3)
 
         # col 1: type
