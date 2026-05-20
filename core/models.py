@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Literal
 from datetime import datetime
 
 
@@ -34,7 +34,7 @@ class Session:
     pid: Optional[int]
     cwd: str
     started_at: datetime
-    status: str  # "active" | "ended"
+    status: Literal["active", "ended"]
     custom_name: Optional[str]
     usage: TokenUsage = field(default_factory=TokenUsage)
     updated_at: Optional[datetime] = None
