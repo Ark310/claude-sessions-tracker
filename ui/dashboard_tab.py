@@ -1,6 +1,6 @@
 from __future__ import annotations
 from collections import defaultdict
-from datetime import datetime, timezone, timedelta
+from datetime import timezone
 from typing import Callable, Optional
 import customtkinter as ctk
 from core.store import SessionStore
