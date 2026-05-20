@@ -39,10 +39,16 @@ class Session:
     usage: TokenUsage = field(default_factory=TokenUsage)
     updated_at: Optional[datetime] = None
     message_count: int = 0
+    parent_session_id: Optional[str] = None
+    auto_name: Optional[str] = None
 
     @property
     def display_name(self) -> str:
-        return self.custom_name or self.session_id
+        return self.custom_name or self.auto_name or self.session_id
+
+    @property
+    def is_subagent(self) -> bool:
+        return self.session_id.startswith("agent-")
 
     @property
     def duration_seconds(self) -> Optional[float]:

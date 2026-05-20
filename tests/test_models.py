@@ -60,3 +60,41 @@ def test_daily_stats_default_usage():
     d = DailyStats(date="2026-05-20")
     assert d.usage.total() == 0
     assert d.session_count == 0
+
+
+def test_session_is_subagent_false_for_uuid():
+    s = Session(
+        session_id="abc12345-0000-0000-0000-000000000000",
+        pid=None, cwd="", started_at=datetime.now(timezone.utc),
+        status="ended", custom_name=None,
+    )
+    assert s.is_subagent is False
+
+
+def test_session_is_subagent_true_for_agent_prefix():
+    s = Session(
+        session_id="agent-ab89ba68b1adea1ca",
+        pid=None, cwd="", started_at=datetime.now(timezone.utc),
+        status="ended", custom_name=None,
+    )
+    assert s.is_subagent is True
+
+
+def test_session_display_name_falls_back_to_auto_name():
+    s = Session(
+        session_id="agent-ab89ba68b1adea1ca",
+        pid=None, cwd="", started_at=datetime.now(timezone.utc),
+        status="ended", custom_name=None,
+        auto_name="Implement Task 1: Set up project",
+    )
+    assert s.display_name == "Implement Task 1: Set up project"
+
+
+def test_session_custom_name_overrides_auto_name():
+    s = Session(
+        session_id="agent-ab89ba68b1adea1ca",
+        pid=None, cwd="", started_at=datetime.now(timezone.utc),
+        status="ended", custom_name="My Custom Name",
+        auto_name="Auto Name",
+    )
+    assert s.display_name == "My Custom Name"
