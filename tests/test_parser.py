@@ -47,28 +47,44 @@ def test_parse_token_usage(tmp_path):
     f = tmp_path / "session.jsonl"
     messages = [
         {"type": "user", "timestamp": "2026-05-20T10:00:00Z", "message": {}},
-        {"type": "assistant", "message": {"usage": {
+        {"type": "assistant", "message": {"model": "claude-sonnet-4-6", "usage": {
             "input_tokens": 100, "output_tokens": 50,
             "cache_read_input_tokens": 10, "cache_creation_input_tokens": 5,
         }}},
-        {"type": "assistant", "message": {"usage": {
+        {"type": "assistant", "message": {"model": "claude-sonnet-4-6", "usage": {
             "input_tokens": 200, "output_tokens": 30,
             "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
         }}},
     ]
     _write_jsonl(f, messages)
-    usage, msg_count = parse_token_usage(f)
+    usage, msg_count, model = parse_token_usage(f)
     assert usage.input_tokens == 300
     assert usage.output_tokens == 80
     assert usage.cache_read_input_tokens == 10
     assert usage.cache_creation_input_tokens == 5
     assert msg_count == 2
+    assert model == "claude-sonnet-4-6"
 
 
 def test_parse_token_usage_missing_file(tmp_path):
-    usage, count = parse_token_usage(tmp_path / "nonexistent.jsonl")
+    usage, count, model = parse_token_usage(tmp_path / "nonexistent.jsonl")
     assert usage.total() == 0
     assert count == 0
+    assert model is None
+
+
+def test_parse_token_usage_no_model_field(tmp_path):
+    f = tmp_path / "session.jsonl"
+    messages = [
+        {"type": "assistant", "message": {"usage": {
+            "input_tokens": 50, "output_tokens": 10,
+            "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+        }}},
+    ]
+    _write_jsonl(f, messages)
+    usage, msg_count, model = parse_token_usage(f)
+    assert usage.input_tokens == 50
+    assert model is None
 
 
 def test_extract_session_timestamps(tmp_path):

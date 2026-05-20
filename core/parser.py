@@ -66,9 +66,10 @@ def extract_agent_info(jsonl_path: Path) -> tuple[Optional[str], Optional[str]]:
     return parent_session_id, auto_name
 
 
-def parse_token_usage(jsonl_path: Path) -> tuple[TokenUsage, int]:
+def parse_token_usage(jsonl_path: Path) -> tuple[TokenUsage, int, Optional[str]]:
     usage = TokenUsage()
     message_count = 0
+    model: Optional[str] = None
     try:
         with open(jsonl_path, "r", encoding="utf-8") as f:
             for line in f:
@@ -78,18 +79,21 @@ def parse_token_usage(jsonl_path: Path) -> tuple[TokenUsage, int]:
                 try:
                     obj = json.loads(line)
                     if obj.get("type") == "assistant":
-                        u = obj.get("message", {}).get("usage", {})
+                        msg = obj.get("message", {})
+                        u = msg.get("usage", {})
                         if u:
                             usage.input_tokens += u.get("input_tokens", 0)
                             usage.output_tokens += u.get("output_tokens", 0)
                             usage.cache_read_input_tokens += u.get("cache_read_input_tokens", 0)
                             usage.cache_creation_input_tokens += u.get("cache_creation_input_tokens", 0)
                             message_count += 1
+                        if model is None:
+                            model = msg.get("model") or None
                 except json.JSONDecodeError:
                     continue
     except OSError:
         pass
-    return usage, message_count
+    return usage, message_count, model
 
 
 def extract_session_timestamps(
@@ -189,9 +193,10 @@ def load_all_sessions(
                 continue
             jsonl_path = index.get(session.session_id)
             if jsonl_path:
-                usage, msg_count = parse_token_usage(jsonl_path)
+                usage, msg_count, model = parse_token_usage(jsonl_path)
                 session.usage = usage
                 session.message_count = msg_count
+                session.model = model
             sessions.append(session)
             seen_ids.add(session.session_id)
 
@@ -203,7 +208,7 @@ def load_all_sessions(
                 session_id = jsonl_file.stem
                 if session_id in seen_ids:
                     continue
-                usage, msg_count = parse_token_usage(jsonl_file)
+                usage, msg_count, model = parse_token_usage(jsonl_file)
                 first_ts, last_ts = extract_session_timestamps(jsonl_file)
                 stat = jsonl_file.stat()
                 started_at = first_ts or datetime.fromtimestamp(stat.st_ctime, tz=timezone.utc)
@@ -225,6 +230,7 @@ def load_all_sessions(
                     message_count=msg_count,
                     parent_session_id=parent_session_id,
                     auto_name=auto_name,
+                    model=model,
                 )
                 sessions.append(session)
                 seen_ids.add(session_id)
