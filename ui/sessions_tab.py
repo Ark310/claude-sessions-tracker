@@ -121,6 +121,7 @@ class SessionsTab(ctk.CTkFrame):
         self._canvas.bind(
             "<MouseWheel>",
             lambda e: self._canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+            add="+",
         )
 
         # Header row
