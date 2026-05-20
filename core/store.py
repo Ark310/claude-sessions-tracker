@@ -1,7 +1,7 @@
+import dataclasses
 import sqlite3
 import sys
 import threading
-from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -43,10 +43,10 @@ class SessionStore:
     def update_sessions(self, sessions: list[Session]):
         names = self._load_custom_names()
         with self._lock:
-            self._sessions = {}
-            for s in sessions:
-                s.custom_name = names.get(s.session_id)
-                self._sessions[s.session_id] = s
+            self._sessions = {
+                s.session_id: dataclasses.replace(s, custom_name=names.get(s.session_id))
+                for s in sessions
+            }
 
     def get_all_sessions(self) -> list[Session]:
         with self._lock:
@@ -63,10 +63,10 @@ class SessionStore:
                 self._sessions[session_id].custom_name = name
 
     def remove_session(self, session_id: str):
-        with self._lock:
-            self._sessions.pop(session_id, None)
         with sqlite3.connect(self._db_path) as conn:
             conn.execute("DELETE FROM session_names WHERE session_id = ?", (session_id,))
+        with self._lock:
+            self._sessions.pop(session_id, None)
 
     def get_active_session_count(self) -> int:
         with self._lock:
