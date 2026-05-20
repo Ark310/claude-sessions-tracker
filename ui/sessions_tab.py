@@ -10,8 +10,8 @@ from core.models import Session
 from core.parser import find_jsonl_for_session
 from ui.widgets.charts import fmt_tokens
 
-_HEADERS    = ["",   "Type",  "Name",  "Session ID",  "Project Directory",  "Started",    "Duration", "Input", "Output", "Cache R", "Cache C", "Actions"]
-_COL_WIDTHS = [28,   130,     160,     250,           230,                  110,          80,         70,      70,       70,        70,        80]
+_HEADERS    = ["",   "Type",  "Name",  "Session ID",  "Project Directory",  "Started",    "Duration", "Model",       "Input", "Output", "Cache R", "Cache C", "Actions"]
+_COL_WIDTHS = [28,   130,     160,     250,           230,                  110,          80,         150,           70,      70,       70,        70,        80]
 _CONTENT_MIN_W = sum(_COL_WIDTHS) + len(_COL_WIDTHS) * 9
 
 
@@ -63,6 +63,7 @@ class SessionsTab(ctk.CTkFrame):
         "Project Directory": lambda s: s.cwd.lower(),
         "Started":           lambda s: s.started_at,
         "Duration":          lambda s: s.duration_seconds or 0.0,
+        "Model":             lambda s: (s.model or "").lower(),
         "Input":             lambda s: s.usage.input_tokens,
         "Output":            lambda s: s.usage.output_tokens,
         "Cache R":           lambda s: s.usage.cache_read_input_tokens,
@@ -75,7 +76,9 @@ class SessionsTab(ctk.CTkFrame):
         self._sort_col = "Started"
         self._sort_asc = False
         self._filter_text = ""
-        self._row_frames: list[ctk.CTkFrame] = []
+        self._row_frames: dict[str, ctk.CTkFrame] = {}
+        self._row_vars: dict[str, dict[str, ctk.StringVar]] = {}
+        self._row_status: dict[str, str] = {}
         self._build_ui()
 
     def _build_ui(self):
@@ -167,10 +170,6 @@ class SessionsTab(ctk.CTkFrame):
         self.refresh()
 
     def refresh(self):
-        for f in self._row_frames:
-            f.destroy()
-        self._row_frames.clear()
-
         sessions = self._store.get_all_sessions()
         ft = self._filter_text
         if ft:
@@ -184,18 +183,53 @@ class SessionsTab(ctk.CTkFrame):
         key_fn = self._SORT_KEYS.get(self._sort_col, lambda s: s.started_at)
         sessions.sort(key=key_fn, reverse=not self._sort_asc)
 
-        for s in sessions:
-            self._add_row(s)
+        # Remove rows for sessions no longer in the filtered list
+        current_ids = {s.session_id for s in sessions}
+        gone = [sid for sid in list(self._row_frames) if sid not in current_ids]
+        for sid in gone:
+            self._row_frames[sid].destroy()
+            del self._row_frames[sid]
+            self._row_vars.pop(sid, None)
+            self._row_status.pop(sid, None)
 
-    def _add_row(self, session: Session):
+        # Update existing / create new rows
+        for s in sessions:
+            sid = s.session_id
+            if sid in self._row_frames:
+                old_status = self._row_status.get(sid)
+                if old_status != s.status:
+                    # Status changed (active→ended): recreate row in place
+                    self._row_frames[sid].destroy()
+                    del self._row_frames[sid]
+                    del self._row_vars[sid]
+                    del self._row_status[sid]
+                    self._create_row(s)
+                else:
+                    self._update_row(s)
+            else:
+                self._create_row(s)
+
+        # Reorder rows to match sorted order (pack_forget + repack, no widget recreation)
+        for s in sessions:
+            self._row_frames[s.session_id].pack_forget()
+        for s in sessions:
+            self._row_frames[s.session_id].pack(fill="x", pady=1)
+
+    def _create_row(self, session: Session):
         is_active = session.status == "active"
         row = ctk.CTkFrame(self._scroll, fg_color="#1e2a1e" if is_active else "#1e1e1e", corner_radius=4)
         row.pack(fill="x", pady=1)
-        self._row_frames.append(row)
+
+        row_vars: dict[str, ctk.StringVar] = {}
+
+        def _sv(key: str, value: str) -> ctk.StringVar:
+            v = ctk.StringVar(value=value)
+            row_vars[key] = v
+            return v
 
         # col 0: status dot
-        ctk.CTkLabel(row, text="🟢" if is_active else "⚫", width=_COL_WIDTHS[0]).grid(
-            row=0, column=0, padx=4, pady=3)
+        ctk.CTkLabel(row, textvariable=_sv("dot", "🟢" if is_active else "⚫"),
+                     width=_COL_WIDTHS[0]).grid(row=0, column=0, padx=4, pady=3)
 
         # col 1: type
         if session.is_subagent:
@@ -210,10 +244,10 @@ class SessionsTab(ctk.CTkFrame):
             row=0, column=1, padx=4, pady=3, sticky="w")
 
         # col 2: name — click to rename
-        name_var = ctk.StringVar(value=session.display_name)
-        name_lbl = ctk.CTkLabel(row, textvariable=name_var, width=_COL_WIDTHS[2], anchor="w", cursor="hand2")
+        name_sv = _sv("name", session.display_name)
+        name_lbl = ctk.CTkLabel(row, textvariable=name_sv, width=_COL_WIDTHS[2], anchor="w", cursor="hand2")
         name_lbl.grid(row=0, column=2, padx=4, pady=3, sticky="w")
-        name_lbl.bind("<Button-1>", lambda e, s=session, v=name_var, lbl=name_lbl, r=row: self._start_rename(s, v, lbl, r))
+        name_lbl.bind("<Button-1>", lambda e, s=session, v=name_sv, lbl=name_lbl, r=row: self._start_rename(s, v, lbl, r))
 
         # col 3: session ID (truncated)
         sid = session.session_id
@@ -227,27 +261,33 @@ class SessionsTab(ctk.CTkFrame):
         ctk.CTkLabel(row, text=cwd_display, width=_COL_WIDTHS[4], anchor="w",
                      font=ctk.CTkFont(size=10)).grid(row=0, column=4, padx=4, pady=3, sticky="w")
 
-        # col 5: started
+        # col 5: started (static)
         ctk.CTkLabel(row, text=_fmt_started(session.started_at), width=_COL_WIDTHS[5], anchor="w",
                      font=ctk.CTkFont(size=10)).grid(row=0, column=5, padx=4, pady=3, sticky="w")
 
         # col 6: duration
-        ctk.CTkLabel(row, text=fmt_duration(session.duration_seconds), width=_COL_WIDTHS[6], anchor="w",
-                     font=ctk.CTkFont(size=10)).grid(row=0, column=6, padx=4, pady=3, sticky="w")
+        ctk.CTkLabel(row, textvariable=_sv("duration", fmt_duration(session.duration_seconds)),
+                     width=_COL_WIDTHS[6], anchor="w", font=ctk.CTkFont(size=10)).grid(
+            row=0, column=6, padx=4, pady=3, sticky="w")
 
-        # cols 7–10: token counts
-        for col_i, val in enumerate([
-            session.usage.input_tokens,
-            session.usage.output_tokens,
-            session.usage.cache_read_input_tokens,
-            session.usage.cache_creation_input_tokens,
-        ], start=7):
-            ctk.CTkLabel(row, text=fmt_tokens(val), width=_COL_WIDTHS[col_i], anchor="e",
+        # col 7: model
+        ctk.CTkLabel(row, textvariable=_sv("model", session.model or "—"),
+                     width=_COL_WIDTHS[7], anchor="w", font=ctk.CTkFont(size=10)).grid(
+            row=0, column=7, padx=4, pady=3, sticky="w")
+
+        # cols 8–11: token counts
+        for col_i, (key, val) in enumerate(zip(
+            ["input", "output", "cache_r", "cache_c"],
+            [session.usage.input_tokens, session.usage.output_tokens,
+             session.usage.cache_read_input_tokens, session.usage.cache_creation_input_tokens],
+        ), start=8):
+            ctk.CTkLabel(row, textvariable=_sv(key, fmt_tokens(val)),
+                         width=_COL_WIDTHS[col_i], anchor="e",
                          font=ctk.CTkFont(size=10)).grid(row=0, column=col_i, padx=4, pady=3)
 
-        # col 11: actions
-        acts = ctk.CTkFrame(row, fg_color="transparent", width=_COL_WIDTHS[11])
-        acts.grid(row=0, column=11, padx=4, pady=3)
+        # col 12: actions
+        acts = ctk.CTkFrame(row, fg_color="transparent", width=_COL_WIDTHS[12])
+        acts.grid(row=0, column=12, padx=4, pady=3)
         if is_active and session.pid:
             ctk.CTkButton(acts, text="⏹", width=30, height=24,
                           fg_color="#6b1010", hover_color="#8b0000",
@@ -257,6 +297,27 @@ class SessionsTab(ctk.CTkFrame):
                       command=lambda s=session: self._delete(s)).pack(side="left", padx=1)
 
         self._bind_scroll(row)
+        self._row_frames[session.session_id] = row
+        self._row_vars[session.session_id] = row_vars
+        self._row_status[session.session_id] = session.status
+
+    def _update_row(self, session: Session):
+        row_vars = self._row_vars.get(session.session_id, {})
+        if "name" in row_vars:
+            row_vars["name"].set(session.display_name)
+        if "duration" in row_vars:
+            row_vars["duration"].set(fmt_duration(session.duration_seconds))
+        if "model" in row_vars:
+            row_vars["model"].set(session.model or "—")
+        if "input" in row_vars:
+            row_vars["input"].set(fmt_tokens(session.usage.input_tokens))
+        if "output" in row_vars:
+            row_vars["output"].set(fmt_tokens(session.usage.output_tokens))
+        if "cache_r" in row_vars:
+            row_vars["cache_r"].set(fmt_tokens(session.usage.cache_read_input_tokens))
+        if "cache_c" in row_vars:
+            row_vars["cache_c"].set(fmt_tokens(session.usage.cache_creation_input_tokens))
+        self._row_status[session.session_id] = session.status
 
     def _start_rename(self, session: Session, name_var: ctk.StringVar, label: ctk.CTkLabel, row: ctk.CTkFrame):
         label.grid_remove()
