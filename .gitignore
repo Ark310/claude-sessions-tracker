@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+dist/
+*.spec
+build/*.spec
+*.egg-info/
+.venv/
+venv/
+data/tracker.db
