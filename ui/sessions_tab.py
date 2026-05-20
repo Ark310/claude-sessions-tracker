@@ -1,6 +1,6 @@
 from __future__ import annotations
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime
+from typing import Any, Optional
 import customtkinter as ctk
 import psutil
 from core.store import SessionStore
@@ -41,6 +41,18 @@ def _delete_jsonl(session_id: str):
 
 
 class SessionsTab(ctk.CTkFrame):
+    _SORT_KEYS: dict[str, Any] = {
+        "Name":              lambda s: s.display_name.lower(),
+        "Session ID":        lambda s: s.session_id,
+        "Project Directory": lambda s: s.cwd.lower(),
+        "Started":           lambda s: s.started_at,
+        "Duration":          lambda s: s.duration_seconds or 0.0,
+        "Input":             lambda s: s.usage.input_tokens,
+        "Output":            lambda s: s.usage.output_tokens,
+        "Cache R":           lambda s: s.usage.cache_read_input_tokens,
+        "Cache C":           lambda s: s.usage.cache_creation_input_tokens,
+    }
+
     def __init__(self, parent, store: SessionStore, **kwargs):
         super().__init__(parent, fg_color="transparent", **kwargs)
         self._store = store
@@ -102,18 +114,7 @@ class SessionsTab(ctk.CTkFrame):
                 or ft in s.cwd.lower()
             ]
 
-        _SORT_KEYS = {
-            "Name":              lambda s: s.display_name.lower(),
-            "Session ID":        lambda s: s.session_id,
-            "Project Directory": lambda s: s.cwd.lower(),
-            "Started":           lambda s: s.started_at,
-            "Duration":          lambda s: s.duration_seconds or 0.0,
-            "Input":             lambda s: s.usage.input_tokens,
-            "Output":            lambda s: s.usage.output_tokens,
-            "Cache R":           lambda s: s.usage.cache_read_input_tokens,
-            "Cache C":           lambda s: s.usage.cache_creation_input_tokens,
-        }
-        key_fn = _SORT_KEYS.get(self._sort_col, lambda s: s.started_at)
+        key_fn = self._SORT_KEYS.get(self._sort_col, lambda s: s.started_at)
         sessions.sort(key=key_fn, reverse=not self._sort_asc)
 
         for s in sessions:
@@ -178,6 +179,8 @@ class SessionsTab(ctk.CTkFrame):
         entry.select_range(0, "end")
 
         def commit(_event=None):
+            entry.unbind("<Return>")
+            entry.unbind("<FocusOut>")
             new_name = name_var.get().strip()
             if new_name:
                 self._store.set_custom_name(session.session_id, new_name)
