@@ -1,11 +1,38 @@
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
-.pytest_cache/
-dist/
-*.spec
-build/*.spec
 *.egg-info/
+.pytest_cache/
+
+# Virtual environments
 .venv/
 venv/
-data/tracker.db
+env/
+
+# PyInstaller output (build/build.py is tracked; generated files are not)
+dist/
+build/*
+!build/build.py
+!build/.gitkeep
+*.spec
+!claude-tracker.spec
+*.exe
+
+# Local data (custom session names live in SQLite)
+data/*
+!data/.gitkeep
+*.db
+
+# Local config / secrets / logs
+.env
+.env.*
+*.log
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
