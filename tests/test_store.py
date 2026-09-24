@@ -1,7 +1,12 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from core.models import Session, TokenUsage
 from core.store import SessionStore
+
+
+def _days_ago(n: int) -> str:
+    """UTC date n days before now, so period tests do not depend on when they run."""
+    return (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d")
 
 
 def _make_session(session_id: str, status: str = "ended", input_tokens: int = 100, started_day: str = "2026-05-20") -> Session:
@@ -66,22 +71,22 @@ def test_active_session_count(tmp_path):
 def test_get_daily_stats(tmp_path):
     store = SessionStore(db_path=tmp_path / "tracker.db")
     store.update_sessions([
-        _make_session("a", input_tokens=100, started_day="2026-05-20"),
-        _make_session("b", input_tokens=200, started_day="2026-05-20"),
-        _make_session("c", input_tokens=50, started_day="2026-05-19"),
+        _make_session("a", input_tokens=100, started_day=_days_ago(1)),
+        _make_session("b", input_tokens=200, started_day=_days_ago(1)),
+        _make_session("c", input_tokens=50, started_day=_days_ago(2)),
     ])
     stats = store.get_daily_stats(days=30)
     by_date = {s.date: s for s in stats}
-    assert by_date["2026-05-20"].usage.input_tokens == 300
-    assert by_date["2026-05-19"].usage.input_tokens == 50
+    assert by_date[_days_ago(1)].usage.input_tokens == 300
+    assert by_date[_days_ago(2)].usage.input_tokens == 50
 
 
 def test_get_sessions_for_period(tmp_path):
     store = SessionStore(db_path=tmp_path / "tracker.db")
     store.update_sessions([
-        _make_session("a", started_day="2026-05-20"),
-        _make_session("b", started_day="2026-05-15"),
-        _make_session("c", started_day="2026-04-01"),
+        _make_session("a", started_day=_days_ago(1)),
+        _make_session("b", started_day=_days_ago(5)),
+        _make_session("c", started_day=_days_ago(50)),
     ])
     result = store.get_sessions_for_period(days=7)
     ids = {s.session_id for s in result}
