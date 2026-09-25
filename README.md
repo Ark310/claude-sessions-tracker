@@ -10,11 +10,29 @@ A local-only Windows desktop app that shows every Claude Code session on your ma
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Built with Claude Code](https://img.shields.io/badge/Built%20with-Claude%20Code-D97757?logo=anthropic&logoColor=white)
 
+<!-- showcase:banner:start -->
+> 🧭 Part of **Abdul Raqeeb Khatri's portfolio**: [📂 Hub](https://github.com/Ark310/portfolio) · [🌐 Site](https://ark310.github.io) · [💼 Experience](https://github.com/Ark310/experience)
+<!-- showcase:banner:end -->
+
 ## Overview
 
 Running several Claude Code sessions (plus the subagents they spawn) at once makes it hard to know what is still running, which model each one is on, and where the tokens are going. The CLI keeps all of this in local files under `~/.claude/`, but there is no overview.
 
 Claude Sessions Tracker reads those files directly and presents them in a tabbed desktop UI. It needs no network access and no API key: token counts are summed from the `message.usage` fields in each session's JSONL transcript, never estimated. Closing the window shuts everything down.
+
+<!-- showcase:why-impact:start -->
+## 💡 Why I Built It
+
+Running several Claude Code sessions and their subagents at once made it hard to see what was still running, which model each used and where the tokens were going. The CLI has no overview.
+
+## 📈 Impact
+
+- One screen shows every session with live token usage summed from the transcripts, never estimated.
+- Kill, rename and delete sessions without hunting through terminals and folders.
+- Fully local: no network access and no API key.
+
+`32 commits in ~5 hours` · `30 tests`
+<!-- showcase:why-impact:end -->
 
 ## Features
 
@@ -143,6 +161,14 @@ I wrote the requirements, reviewed the specs and plans, tested each build on rea
 ## License
 
 [MIT](LICENSE) © 2026 Abdul Raqeeb Khatri
+
+<!-- showcase:footer:start -->
+---
+
+<p align="center"><a href="https://github.com/Ark310/portfolio">← Back to the portfolio hub</a> · <a href="https://ark310.github.io">Interactive site</a> · <a href="https://github.com/Ark310/experience">Experience</a></p>
+
+**Related projects:** [Knowledge Base Assistant](https://github.com/Ark310/knowledge-base-assistant) · [BLNS: Sanctions Screening RAG](https://github.com/Ark310/blns-sanctions-screening-rag) · [Local LLM Setup](https://github.com/Ark310/local-llm-setup)
+<!-- showcase:footer:end -->
 
 ## Author
 
